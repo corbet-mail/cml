@@ -1,0 +1,5 @@
+{
+  "requests": [{ "limit": 1 }, { "after": "c", "limit": 500 }],
+  "refusedLimits": [0, 501],
+  "pages": [{ "items": [] }, { "items": [1], "next": "c" }]
+}

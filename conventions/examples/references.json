@@ -1,0 +1,21 @@
+{
+  "valid": [
+    { "family": "cml", "kind": "message", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" },
+    { "family": "cal", "kind": "calendar_event", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" },
+    { "family": "zzqx", "kind": "widget2", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" }
+  ],
+  "ignored": [
+    {
+      "why": "a member added later",
+      "reference": { "family": "cml", "kind": "message", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293", "later": 1 }
+    }
+  ],
+  "invalid": [
+    { "why": "one letter is no family", "reference": { "family": "c", "kind": "message", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" } },
+    { "why": "upper case", "reference": { "family": "Cml", "kind": "message", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" } },
+    { "why": "empty kind", "reference": { "family": "cml", "kind": "", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" } },
+    { "why": "kind starts with a digit", "reference": { "family": "cml", "kind": "2message", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" } },
+    { "why": "kind over 32 characters", "reference": { "family": "cml", "kind": "abcdefghijklmnopqrstuvwxyzabcdefg", "id": "01936d2a-3c4f-7a1b-9c2d-4e5f60718293" } },
+    { "why": "not a house id", "reference": { "family": "cml", "kind": "message", "id": "abc@example.org" } }
+  ]
+}
