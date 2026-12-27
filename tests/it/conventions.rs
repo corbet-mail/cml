@@ -83,7 +83,7 @@ fn the_examples_are_the_shared_ones() {
         add(&std::fs::read(&file).expect("readable"));
     }
     assert_eq!(
-        sum, 0x55eb_3344_d9d4_6948,
+        sum, 0x920a_c59b_893e_ab1b,
         "conventions/examples differ from the shared ones: {sum:#018x}"
     );
 }
@@ -554,4 +554,47 @@ fn an_address_survives_its_text_and_its_uri() {
             }
         }
     }
+}
+
+#[test]
+fn actor_other_with_known_tag_is_not_serialized() {
+    let id = PersonId::from(AnyId::for_test(1));
+    let forged = Actor::Other(format!("person/{id}"));
+    assert!(serde_json::to_value(&forged).is_err());
+    let f = load("envelopes.json");
+    let mut env: Envelope =
+        serde_json::from_value(list(&f, "valid")[0].clone()).expect("an envelope");
+    env.actor = forged;
+    assert!(serde_json::to_value(&env).is_err());
+}
+
+#[test]
+fn old_percent_mailto_does_not_decode_to_another_address() {
+    assert!(Address::parse("mailto:a%2Fb@example.org").is_err());
+    assert!(Address::parse("a%2Fb@example.org").is_err());
+    assert!(Address::parse("mailto:a/b@example.org").is_err());
+}
+
+#[test]
+fn other_refusal_rejects_known_problem_type() {
+    let invalid = Refusal {
+        code: Code::Other {
+            kind: "/problems/invalid".into(),
+            title: Some("Invalid input".into()),
+            status: 422,
+        },
+        reason: "x".into(),
+        approval: None,
+    };
+    assert!(invalid.check().is_err());
+    let not_found = Refusal {
+        code: Code::Other {
+            kind: "/problems/not-found".into(),
+            title: Some("Not found".into()),
+            status: 404,
+        },
+        reason: "x".into(),
+        approval: None,
+    };
+    assert!(not_found.check().is_err());
 }

@@ -6,14 +6,15 @@
 //! `address` and `number` carry it; a `mailto:` (RFC 6068) or `tel:` (RFC 3966) URI is written only
 //! where a standard member wants a URI (JSCalendar `sendTo`).
 //!
-//! * e-mail: an `addr-spec` in its common dot-atom form. Normalisation:
-//!   surrounding blanks and a `mailto:` prefix dropped (its `%XX` decoded),
-//!   the DOMAIN lowercased (domains are case-blind); the local part is kept
-//!   exactly as given (RFC 5321 lets it be case sensitive) and holds only
-//!   letters, digits, ``!#$%&'*+-/=?^_`{|}~`` and single dots inside. ASCII only (an internationalised domain arrives as
-//!   `xn--`); one `@`; local part 1 to 64 characters; a domain with a dot
-//!   and no empty label; at most 254 characters after the scheme.
-//!   Deciding that two addresses are one person is the relationships
+//! * e-mail: an `addr-spec` in the dot-atom subset whose characters need no
+//!   percent-encoding in `mailto:`. Normalisation: surrounding blanks and a
+//!   `mailto:` prefix dropped (no `%XX` decoding), the DOMAIN lowercased
+//!   (domains are case-blind); the local part is kept exactly as given
+//!   (RFC 5321 lets it be case sensitive) and holds only letters, digits,
+//!   `!$'*+-_~` and single dots inside. ASCII only (an internationalised
+//!   domain arrives as `xn--`); one `@`; local part 1 to 64 characters; a
+//!   domain with a dot and no empty label; at most 254 characters after the
+//!   scheme. Deciding that two addresses are one person is the relationships
 //!   family's job, not this type's.
 //! * telephone (`tel:`, or a leading `+` and no `@`): an E.164 number: `+` and 2 to 15 digits, the first not
 //!   `0`. A `tel:` prefix, blanks, `-`, `.`, `(` and `)` in the input are
@@ -49,29 +50,9 @@ fn strip_scheme<'a>(s: &'a str, scheme: &str) -> Option<&'a str> {
     }
 }
 
-/// RFC 5322 `atext`: what a word of a local part is made of.
-fn is_atext(b: u8) -> bool {
-    b.is_ascii_alphanumeric() || b"!#$%&'*+-/=?^_`{|}~".contains(&b)
-}
-
-/// `%XX` read as RFC 3986 says; `None` when it is broken or not ASCII.
-fn percent_decoded(s: &str) -> Option<String> {
-    let mut out = String::with_capacity(s.len());
-    let mut bytes = s.bytes();
-    while let Some(b) = bytes.next() {
-        let b = if b == b'%' {
-            let high = char::from(bytes.next()?).to_digit(16)?;
-            let low = char::from(bytes.next()?).to_digit(16)?;
-            (high * 16 + low) as u8
-        } else {
-            b
-        };
-        if !b.is_ascii() {
-            return None;
-        }
-        out.push(char::from(b));
-    }
-    Some(out)
+/// Local-part characters allowed without `%XX` in a `mailto:` URI (RFC 6068).
+fn is_local_char(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || b"!$'*+-_~".contains(&b)
 }
 
 impl Address {
@@ -84,14 +65,7 @@ impl Address {
             return Self::phone(s);
         }
         let bad = || Refusal::invalid("e-mail address: RFC 5322 addr-spec");
-        let decoded;
-        let s = match strip_scheme(s, "mailto:") {
-            Some(rest) => {
-                decoded = percent_decoded(rest).ok_or_else(bad)?;
-                decoded.as_str()
-            }
-            None => s,
-        };
+        let s = strip_scheme(s, "mailto:").unwrap_or(s);
         if s.len() > 254 {
             return Err(bad());
         }
@@ -103,7 +77,7 @@ impl Address {
             && !local.starts_with('.')
             && !local.ends_with('.')
             && !local.contains("..")
-            && local.bytes().all(|b| b == b'.' || is_atext(b))
+            && local.bytes().all(|b| b == b'.' || is_local_char(b))
             && !domain.contains('@')
             && domain.contains('.')
             && domain.split('.').all(|l| {
@@ -163,21 +137,10 @@ impl fmt::Display for Address {
 }
 
 impl Address {
-    /// The URI form, for members that want one (JSCalendar `sendTo`). What a
-    /// `mailto:` cannot carry as it is, is written `%XX` (RFC 6068).
+    /// The URI form, for members that want one (JSCalendar `sendTo`).
     pub fn uri(&self) -> String {
         match self.kind {
-            AddressKind::Email => {
-                let mut uri = String::from("mailto:");
-                for c in self.text.chars() {
-                    if c.is_ascii_alphanumeric() || "@-._~!$'*+".contains(c) {
-                        uri.push(c);
-                    } else {
-                        uri.push_str(&format!("%{:02X}", u32::from(c)));
-                    }
-                }
-                uri
-            }
+            AddressKind::Email => format!("mailto:{}", self.text),
             AddressKind::Phone => format!("tel:{}", self.text),
         }
     }

@@ -226,13 +226,18 @@ impl Refusal {
     /// An approval id is present exactly when the code is
     /// `needs_approval`; for our codes the reason is not blank.
     pub fn check(&self) -> Result<()> {
-        let other = matches!(self.code, Code::Other { .. });
-        if !other && (self.code == Code::NeedsApproval) != self.approval.is_some() {
+        if let Code::Other { kind, .. } = &self.code {
+            if kind.trim().is_empty() || CODES.iter().any(|c| problem_type(&c.0) == *kind) {
+                return Err(Refusal::invalid("problem type: a type of its own"));
+            }
+            return Ok(());
+        }
+        if (self.code == Code::NeedsApproval) != self.approval.is_some() {
             return Err(Refusal::invalid(
                 "a refusal names an approval exactly when it needs one",
             ));
         }
-        if !other && self.reason.trim().is_empty() {
+        if self.reason.trim().is_empty() {
             return Err(Refusal::invalid("a refusal gives a reason"));
         }
         Ok(())

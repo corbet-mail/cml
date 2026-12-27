@@ -34,14 +34,9 @@
       "note": "a + is a telephone number only without an @"
     },
     {
-      "input": "mailto:a%2Fb@example.org",
-      "normal": "a/b@example.org",
-      "note": "%XX of a mailto: is decoded"
-    },
-    {
-      "input": "o'neil_{x}@example.org",
-      "normal": "o'neil_{x}@example.org",
-      "note": "every character RFC 5322 allows without quotes"
+      "input": "o'neil_~1@example.org",
+      "normal": "o'neil_~1@example.org",
+      "note": "local-part characters that need no %XX in mailto:"
     }
   ],
   "invalid": [
@@ -87,7 +82,19 @@
     },
     {
       "input": "mailto:a%2@example.org",
-      "why": "a broken %XX"
+      "why": "% is refused in local parts"
+    },
+    {
+      "input": "mailto:a%2Fb@example.org",
+      "why": "%XX is not decoded in mailto:"
+    },
+    {
+      "input": "a%2Fb@example.org",
+      "why": "% is refused in local parts"
+    },
+    {
+      "input": "o'neil_{x}@example.org",
+      "why": "braces would need %XX in mailto:"
     },
     {
       "input": "\"a b\"@example.org",

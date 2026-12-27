@@ -248,6 +248,7 @@ fn tag(actor: &str) -> &str {
 
 impl Serialize for Actor {
     fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.check().map_err(serde::ser::Error::custom)?;
         s.serialize_str(&self.text())
     }
 }
@@ -296,7 +297,7 @@ struct Wire {
     origin: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     correlationid: Option<String>,
-    actor: String,
+    actor: Actor,
     contract: u16,
     data: serde_json::Value,
 }
@@ -318,7 +319,7 @@ impl From<Envelope> for Wire {
             causationid,
             origin,
             correlationid: e.run.map(|r| r.to_string()),
-            actor: e.actor.text(),
+            actor: e.actor,
             contract: e.contract,
             data: e.data,
         }
@@ -354,7 +355,7 @@ impl TryFrom<Wire> for Envelope {
             subject: AnyId::parse(&w.subject)?,
             cause,
             run: w.correlationid.map(|r| RunId::parse(&r)).transpose()?,
-            actor: Actor::parse(&w.actor)?,
+            actor: w.actor,
             contract: w.contract,
             data: w.data,
         };
