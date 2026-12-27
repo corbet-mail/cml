@@ -61,6 +61,33 @@ fn instants() {
     }
 }
 
+/// The example files are the same in every family. A change to them is
+/// carried to all of them, and then this sum is changed with it.
+#[test]
+fn the_examples_are_the_shared_ones() {
+    let dir = format!("{}/conventions/examples", env!("CARGO_MANIFEST_DIR"));
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .expect("examples")
+        .map(|f| f.expect("an entry").path())
+        .collect();
+    files.sort();
+    // FNV-1a, 64 bit, over every name and content.
+    let mut sum: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut add = |bytes: &[u8]| {
+        for &b in bytes {
+            sum = (sum ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    for file in files {
+        add(file.file_name().expect("a name").as_encoded_bytes());
+        add(&std::fs::read(&file).expect("readable"));
+    }
+    assert_eq!(
+        sum, 0x55eb_3344_d9d4_6948,
+        "conventions/examples differ from the shared ones: {sum:#018x}"
+    );
+}
+
 /// A character of several bytes at any place is refused or accepted, but never ends the program.
 #[test]
 fn a_wide_character_anywhere_never_panics() {

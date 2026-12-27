@@ -78,7 +78,8 @@ Each file has `valid` and `invalid` lists; `invalid` entries say why.
 A family's test suite reads each file, parses every valid entry, checks its
 normal form where one is given, round-trips it through its JSON, and checks
 that every invalid entry is refused. `tests/it/conventions.rs` is this
-family's reading.
+family's reading; it also holds a sum of the files, so that a copy that
+drifts is noticed.
 
 ## 5. Growth
 
