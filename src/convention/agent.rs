@@ -90,8 +90,8 @@ pub enum Code {
 /// `{"type": "/problems/<code>", "title", "status", "detail", "approval"?}`.
 /// A refusal of an unknown type may lack `title` and `detail` (both optional
 /// in RFC 9457); its `reason` is then empty.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "Problem", into = "Problem")]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "Problem")]
 pub struct Refusal {
     pub code: Code,
     pub reason: String,
@@ -151,6 +151,13 @@ impl From<Refusal> for Problem {
             detail: Some(r.reason).filter(|reason| !reason.is_empty()),
             approval: r.approval,
         }
+    }
+}
+
+impl Serialize for Refusal {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.check().map_err(serde::ser::Error::custom)?;
+        Problem::from(self.clone()).serialize(s)
     }
 }
 

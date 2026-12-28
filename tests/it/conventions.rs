@@ -598,3 +598,49 @@ fn other_refusal_rejects_known_problem_type() {
     };
     assert!(not_found.check().is_err());
 }
+
+#[test]
+fn other_refusal_with_known_problem_type_is_not_serialized() {
+    let forged = Refusal {
+        code: Code::Other {
+            kind: "/problems/invalid".into(),
+            title: Some("Invalid input".into()),
+            status: 422,
+        },
+        reason: "x".into(),
+        approval: None,
+    };
+    assert!(serde_json::to_value(&forged).is_err());
+    let blank_known = Refusal {
+        code: Code::Invalid,
+        reason: " ".into(),
+        approval: None,
+    };
+    assert!(serde_json::to_value(&blank_known).is_err());
+}
+
+#[test]
+fn envelope_with_invalid_source_is_not_serialized() {
+    let f = load("envelopes.json");
+    let envelope: Envelope =
+        serde_json::from_value(list(&f, "valid")[0].clone()).expect("an envelope");
+    for adapter in ["", "a b", "name/1.0"] {
+        let mut wrong = envelope.clone();
+        wrong.source = Source::new("cal", 'b', Some(adapter));
+        assert!(serde_json::to_value(&wrong).is_err(), "{adapter:?}");
+    }
+    let mut bad_family = envelope.clone();
+    bad_family.source = Source {
+        family: "CAL".into(),
+        slot: "b".into(),
+        adapter: None,
+    };
+    assert!(serde_json::to_value(&bad_family).is_err());
+    let mut bad_slot = envelope;
+    bad_slot.source = Source {
+        family: "cal".into(),
+        slot: "bb".into(),
+        adapter: None,
+    };
+    assert!(serde_json::to_value(&bad_slot).is_err());
+}

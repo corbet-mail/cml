@@ -260,8 +260,8 @@ impl<'de> Deserialize<'de> for Actor {
 }
 
 /// The envelope.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "Wire", into = "Wire")]
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(try_from = "Wire")]
 pub struct Envelope {
     pub id: EnvelopeId,
     pub at: Instant,
@@ -323,6 +323,13 @@ impl From<Envelope> for Wire {
             contract: e.contract,
             data: e.data,
         }
+    }
+}
+
+impl Serialize for Envelope {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
+        self.check().map_err(serde::ser::Error::custom)?;
+        Wire::from(self.clone()).serialize(s)
     }
 }
 
