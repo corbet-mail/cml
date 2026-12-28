@@ -361,6 +361,15 @@ impl Context {
         }
     }
 
+    /// Whether an envelope can carry this context. Every changing operation asks before it changes anything, so
+    /// that nothing is changed whose envelope is then refused.
+    pub fn check(&self) -> Result<()> {
+        if let Cause::Outside(e) = &self.cause {
+            e.check()?;
+        }
+        self.actor.check()
+    }
+
     /// The same context for a sub-step (a call to another family made while
     /// serving this one).
     pub fn step(&self, step: &str) -> Self {
