@@ -40,6 +40,35 @@ impl EmailAddress {
     pub fn as_str(&self) -> &str {
         self.0.as_str()
     }
+
+    /// What stands before the `@`, and the domain. The last `@` divides: a
+    /// quoted local part may hold one.
+    pub fn parts(&self) -> (&str, &str) {
+        self.as_str()
+            .rsplit_once('@')
+            .unwrap_or((self.as_str(), ""))
+    }
+
+    /// The address without its tags: `shop+blue+red@example.org` gives
+    /// `shop@example.org`. Two addresses with one root are one mailbox.
+    pub fn root(&self) -> String {
+        let (local, domain) = self.parts();
+        let root = local.split_once('+').map_or(local, |(root, _)| root);
+        format!("{root}@{domain}")
+    }
+
+    /// The tags behind the `+`, each one a level of a folder path:
+    /// `shop+blue+red@example.org` gives `["blue", "red"]`. Empty: the mail
+    /// was sent to the root and its folder is not known. Empty levels are
+    /// left out, as the filing rule of the mail server does.
+    pub fn tags(&self) -> Vec<&str> {
+        let (local, _) = self.parts();
+        local
+            .split('+')
+            .skip(1)
+            .filter(|tag| !tag.is_empty())
+            .collect()
+    }
 }
 
 impl TryFrom<Address> for EmailAddress {
@@ -158,6 +187,45 @@ pub enum Automatic {
     Bulk,
 }
 
+/// Whether the sender is who the mail says, as our own entrance saw it when
+/// the mail came in (RFC 8601). A note another server wrote, or one that came
+/// along inside the mail, counts for nothing: anybody can write it.
+///
+/// JSON: `{"state": "proven", "by": "dkim", "domain": "example.org"}`,
+/// `{"state": "failed"}` or `{"state": "unknown"}`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Proof {
+    /// The domain of `From` is proven.
+    Proven {
+        /// The method that proved it: `dmarc`, `dkim` or `spf`.
+        by: String,
+        /// The domain that is proven, in lower case.
+        domain: String,
+    },
+    /// The entrance looked and it did not hold.
+    Failed,
+    /// Nobody looked, or the note cannot be read. Whoever acts on a mail
+    /// treats this like `failed`.
+    #[default]
+    Unknown,
+}
+
+impl Proof {
+    /// Whether the mail surely comes from `domain` or a domain below it.
+    pub fn holds_for(&self, domain: &str) -> bool {
+        let Proof::Proven { domain: proven, .. } = self else {
+            return false;
+        };
+        let (proven, domain) = (proven.to_lowercase(), domain.to_lowercase());
+        !domain.is_empty()
+            && (proven == domain
+                || proven
+                    .strip_suffix(&domain)
+                    .is_some_and(|rest| rest.ends_with('.')))
+    }
+}
+
 /// An attachment: what it is, not its content.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -222,6 +290,14 @@ pub struct Message {
     pub bcc: Vec<Correspondent>,
     #[serde(default)]
     pub reply_to: Vec<Correspondent>,
+    /// The address of ours the mail was sent to, as the server that took it
+    /// noted it (`Delivered-To`); `to` is only what the sender wrote there
+    /// and need not name us (a list, a blind copy). It says how much is known
+    /// of where the mail belongs: see [`EmailAddress::tags`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sent_to: Option<EmailAddress>,
+    #[serde(default)]
+    pub proof: Proof,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_at: Option<Instant>,
     pub received_at: Instant,

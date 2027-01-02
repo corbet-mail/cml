@@ -36,7 +36,7 @@ working with mail, agrees on.
 | `Owner` | whose mail: a person id, or a shared mailbox; every store belongs to one |
 | `EmailAddress` | an address that is a mail address: what a mail is sent as |
 | `Folder` | role and path, the path never empty |
-| `Message` | everything about a mail but its body; in at least one folder |
+| `Message` | everything about a mail but its body; in at least one folder; also the address of ours it was sent to (its tags are a folder path) and whether the sender is proven |
 | `Thread` | messages that answer one another |
 | `Draft` | a mail written and not yet sent |
 | `Correspondent` | someone in a header: a party, or the text as written when it is no address |

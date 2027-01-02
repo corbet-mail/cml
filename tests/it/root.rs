@@ -9,7 +9,7 @@ use cml::convention::time::Instant;
 use cml::id::*;
 use cml::noun::{
     Correspondent, Draft, DraftContent, EmailAddress, Flag, Folder, FolderRole, Message, Outgoing,
-    OutgoingState, Owner, Reference,
+    OutgoingState, Owner, Proof, Reference,
 };
 use cml::page::{Changes, Cursor, How, MAX_PAGE, Noun, Open, Page, PageRequest};
 use cml::{Code, Slot, Stability};
@@ -309,4 +309,67 @@ fn a_folder_has_a_path_and_a_message_a_folder() {
     read.folders.clear();
     assert!(read.check().is_err());
     assert!(serde_json::from_value::<Message>(serde_json::to_value(read).expect("json")).is_err());
+}
+
+fn sent_to(text: &str) -> EmailAddress {
+    EmailAddress::parse(text).expect("a mail address")
+}
+
+#[test]
+fn the_tags_of_an_address_are_the_levels_of_a_folder() {
+    let deep = sent_to("shop+blue+red@example.org");
+    assert_eq!(deep.tags(), ["blue", "red"]);
+    assert_eq!(deep.root(), "shop@example.org");
+    // No tag: only the mailbox is known.
+    let root = sent_to("shop@example.org");
+    assert!(root.tags().is_empty());
+    assert_eq!(root.root(), deep.root());
+    // Empty levels are no levels.
+    assert_eq!(sent_to("shop++blue+@example.org").tags(), ["blue"]);
+    assert!(sent_to("shop+@example.org").tags().is_empty());
+}
+
+#[test]
+fn a_proof_holds_for_its_domain_and_the_domains_above_it_only() {
+    let proof = Proof::Proven {
+        by: "dkim".into(),
+        domain: "news.example.org".into(),
+    };
+    assert!(proof.holds_for("example.org"));
+    assert!(proof.holds_for("News.Example.org"));
+    // Ends with the same letters, belongs to somebody else.
+    assert!(!proof.holds_for("ample.org"));
+    assert!(!proof.holds_for("other.news.example.org"));
+    assert!(!proof.holds_for(""));
+    assert!(!Proof::Failed.holds_for("example.org"));
+    assert!(!Proof::Unknown.holds_for("example.org"));
+}
+
+#[test]
+fn a_message_without_proof_and_address_is_read_as_not_known() {
+    let id = AnyId::for_test(9);
+    let old = json!({
+        "id": id, "owner": {"person": id}, "thread": id, "folders": [id],
+        "from": [], "to": [], "cc": [], "bcc": [],
+        "receivedAt": "2026-03-15T09:00:00Z",
+        "subject": "", "size": 1, "flags": [], "attachments": [],
+    });
+    let mut message: Message = serde_json::from_value(old).expect("an older release's message");
+    assert_eq!(
+        (message.sent_to.clone(), message.proof.clone()),
+        (None, Proof::Unknown)
+    );
+    message.sent_to = Some(sent_to("shop+blue@example.org"));
+    message.proof = Proof::Proven {
+        by: "dmarc".into(),
+        domain: "example.org".into(),
+    };
+    let written = serde_json::to_value(&message).expect("it writes");
+    assert_eq!(written["sentTo"], "shop+blue@example.org");
+    assert_eq!(
+        written["proof"],
+        json!({"state": "proven", "by": "dmarc", "domain": "example.org"})
+    );
+    let again: Message = serde_json::from_value(written).expect("it reads what it wrote");
+    assert_eq!(again, message);
 }
