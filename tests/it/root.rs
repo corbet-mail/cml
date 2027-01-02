@@ -330,19 +330,38 @@ fn the_tags_of_an_address_are_the_levels_of_a_folder() {
 }
 
 #[test]
-fn a_proof_holds_for_its_domain_and_the_domains_above_it_only() {
+fn an_address_that_begins_with_a_plus_is_its_own_root() {
+    for text in ["+blue@example.org", "+@example.org", "+++@example.org"] {
+        let address = sent_to(text);
+        assert_eq!(address.root(), text);
+        assert!(address.tags().is_empty(), "{text}");
+    }
+}
+
+#[test]
+fn a_proof_is_for_its_own_domain_only() {
     let proof = Proof::Proven {
         by: "dkim".into(),
         domain: "news.example.org".into(),
     };
-    assert!(proof.holds_for("example.org"));
-    assert!(proof.holds_for("News.Example.org"));
-    // Ends with the same letters, belongs to somebody else.
-    assert!(!proof.holds_for("ample.org"));
-    assert!(!proof.holds_for("other.news.example.org"));
-    assert!(!proof.holds_for(""));
-    assert!(!Proof::Failed.holds_for("example.org"));
-    assert!(!Proof::Unknown.holds_for("example.org"));
+    assert!(proof.is_from("News.Example.org"));
+    // Neither the domain above nor one below, nor the same letters at the end.
+    for other in ["example.org", "a.news.example.org", "ws.example.org", ""] {
+        assert!(!proof.is_from(other), "{other}");
+    }
+    assert!(!Proof::Failed.is_from("news.example.org"));
+    assert!(!Proof::Unknown.is_from("news.example.org"));
+}
+
+#[test]
+fn a_state_of_proof_that_is_not_known_is_read_as_unknown() {
+    let later = json!({"state": "partial", "by": "x"});
+    assert_eq!(
+        serde_json::from_value::<Proof>(later).expect("it reads"),
+        Proof::Unknown
+    );
+    let plain = serde_json::to_value(Proof::Unknown).expect("it writes");
+    assert_eq!(plain, json!({"state": "unknown"}));
 }
 
 #[test]

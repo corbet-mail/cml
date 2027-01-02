@@ -41,33 +41,37 @@ impl EmailAddress {
         self.0.as_str()
     }
 
-    /// What stands before the `@`, and the domain. The last `@` divides: a
-    /// quoted local part may hold one.
+    /// What stands before the `@`, and the domain.
     pub fn parts(&self) -> (&str, &str) {
-        self.as_str()
-            .rsplit_once('@')
-            .unwrap_or((self.as_str(), ""))
+        self.as_str().split_once('@').unwrap_or((self.as_str(), ""))
     }
 
     /// The address without its tags: `shop+blue+red@example.org` gives
-    /// `shop@example.org`. Two addresses with one root are one mailbox.
+    /// `shop@example.org`. Upper and lower case stay as they were given. An
+    /// address that begins with `+` has no root and no tags: it is its own.
     pub fn root(&self) -> String {
         let (local, domain) = self.parts();
-        let root = local.split_once('+').map_or(local, |(root, _)| root);
-        format!("{root}@{domain}")
+        match local.split_once('+') {
+            Some((root, _)) if !root.is_empty() => format!("{root}@{domain}"),
+            _ => self.as_str().to_owned(),
+        }
     }
 
     /// The tags behind the `+`, each one a level of a folder path:
-    /// `shop+blue+red@example.org` gives `["blue", "red"]`. Empty: the mail
+    /// `shop+blue+red@example.org` gives `["blue", "red"]`. None: the mail
     /// was sent to the root and its folder is not known. Empty levels are
-    /// left out, as the filing rule of the mail server does.
+    /// left out.
+    ///
+    /// They are the sender's words: names of folders in a mail store, which
+    /// has its own limits (depth, case), never names of files.
     pub fn tags(&self) -> Vec<&str> {
         let (local, _) = self.parts();
-        local
-            .split('+')
-            .skip(1)
-            .filter(|tag| !tag.is_empty())
-            .collect()
+        match local.split_once('+') {
+            Some((root, tags)) if !root.is_empty() => {
+                tags.split('+').filter(|tag| !tag.is_empty()).collect()
+            }
+            _ => Vec::new(),
+        }
     }
 }
 
@@ -192,15 +196,18 @@ pub enum Automatic {
 /// along inside the mail, counts for nothing: anybody can write it.
 ///
 /// JSON: `{"state": "proven", "by": "dkim", "domain": "example.org"}`,
-/// `{"state": "failed"}` or `{"state": "unknown"}`.
+/// `{"state": "failed"}` or `{"state": "unknown"}`. A state this release does
+/// not know is read as `unknown`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum Proof {
-    /// The domain of `From` is proven.
+    /// The domain of `From` is proven. Whoever sets this has checked that
+    /// what was proven (the signer's domain of DKIM, the envelope's of SPF)
+    /// belongs to the domain of `From`; on its own it says nothing about it.
     Proven {
         /// The method that proved it: `dmarc`, `dkim` or `spf`.
         by: String,
-        /// The domain that is proven, in lower case.
+        /// The domain of `From`.
         domain: String,
     },
     /// The entrance looked and it did not hold.
@@ -208,21 +215,16 @@ pub enum Proof {
     /// Nobody looked, or the note cannot be read. Whoever acts on a mail
     /// treats this like `failed`.
     #[default]
+    #[serde(other)]
     Unknown,
 }
 
 impl Proof {
-    /// Whether the mail surely comes from `domain` or a domain below it.
-    pub fn holds_for(&self, domain: &str) -> bool {
-        let Proof::Proven { domain: proven, .. } = self else {
-            return false;
-        };
-        let (proven, domain) = (proven.to_lowercase(), domain.to_lowercase());
-        !domain.is_empty()
-            && (proven == domain
-                || proven
-                    .strip_suffix(&domain)
-                    .is_some_and(|rest| rest.ends_with('.')))
+    /// Whether the mail is proven to come from exactly this domain. A domain
+    /// below it does not count: on a shared host it belongs to a stranger.
+    pub fn is_from(&self, domain: &str) -> bool {
+        matches!(self, Proof::Proven { domain: proven, .. }
+            if !domain.is_empty() && proven.eq_ignore_ascii_case(domain))
     }
 }
 
@@ -290,10 +292,12 @@ pub struct Message {
     pub bcc: Vec<Correspondent>,
     #[serde(default)]
     pub reply_to: Vec<Correspondent>,
-    /// The address of ours the mail was sent to, as the server that took it
-    /// noted it (`Delivered-To`); `to` is only what the sender wrote there
-    /// and need not name us (a list, a blind copy). It says how much is known
-    /// of where the mail belongs: see [`EmailAddress::tags`].
+    /// The address of ours the mail was sent to, as our own server noted it
+    /// when it took the mail (`Delivered-To`, the topmost one: a sender can
+    /// write such a line too, and it would choose the folder). `to` is only
+    /// what the sender wrote there and need not name us (a list, a blind
+    /// copy). It says how much is known of where the mail belongs: see
+    /// [`EmailAddress::tags`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_to: Option<EmailAddress>,
     #[serde(default)]
