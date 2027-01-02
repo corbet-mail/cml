@@ -233,6 +233,7 @@ fn unknown_roles_and_flags_are_kept() {
     let flags: BTreeSet<Open<Flag>> =
         serde_json::from_value(json!(["seen", "later_flag"])).expect("flags");
     assert!(flags.contains(&Flag::Seen.into()));
+    assert_eq!(serde_json::to_string(&Flag::Notify).unwrap(), "\"notify\"");
     assert_eq!(flags.len(), 2);
 }
 

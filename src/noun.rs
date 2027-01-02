@@ -168,6 +168,9 @@ pub enum Flag {
     Flagged,
     Forwarded,
     Draft,
+    /// A program of ours asks for a notification of this message (RFC 9979).
+    /// It counts only while the message is unread.
+    Notify,
 }
 
 /// The message came through a list (RFC 2369, RFC 2919).
