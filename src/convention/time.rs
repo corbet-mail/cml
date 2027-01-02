@@ -58,7 +58,7 @@ impl Instant {
         self.plus_ms(minutes.checked_mul(60_000).ok_or_else(out_of_years)?)
     }
 
-    /// Reads the RFC 3339 text form with `Z`.
+    /// Reads the RFC 3339 text form, with `Z` or an offset.
     pub fn parse(text: &str) -> Result<Self> {
         let bad =
             || Refusal::invalid("instant: RFC 3339, YYYY-MM-DDTHH:MM:SS[.f{1,3}](Z|+HH:MM|-HH:MM)");
@@ -103,7 +103,8 @@ impl Instant {
             _ => {
                 let z = zone.as_bytes();
                 let at = 19 + frac.len();
-                if z.len() != 6 || z[3] != b':' {
+                // `Z` may only stand alone: `Z01:00` is two zones in one.
+                if z.len() != 6 || z[0] == b'Z' || z[3] != b':' {
                     return Err(bad());
                 }
                 let (oh, om) = (

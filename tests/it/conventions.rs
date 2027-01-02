@@ -59,6 +59,9 @@ fn instants() {
     for v in list(&f, "invalid") {
         assert!(Instant::parse(&s(v, "text")).is_err(), "{v}");
     }
+    // Not in the shared examples yet: `Z` stands alone.
+    assert!(Instant::parse("2027-01-04T09:00:00Z01:00").is_err());
+    assert!(Instant::parse("2027-01-04T09:00:00.5Z01:00").is_err());
 }
 
 /// The example files are the same in every family. A change to them is

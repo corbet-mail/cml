@@ -293,10 +293,12 @@ pub struct Message {
     #[serde(default)]
     pub reply_to: Vec<Correspondent>,
     /// The address of ours the mail was sent to, as our own server noted it
-    /// when it took the mail (`Delivered-To`, the topmost one: a sender can
-    /// write such a line too, and it would choose the folder). `to` is only
-    /// what the sender wrote there and need not name us (a list, a blind
-    /// copy). It says how much is known of where the mail belongs: see
+    /// when it took the mail: `X-Original-To`, else `Delivered-To`, and only
+    /// above the first `Received` line. A sender can write such lines too, and
+    /// they would choose the folder. `X-Original-To` comes first because
+    /// Stalwart leaves the plus part out of `Delivered-To`. `to` is only what
+    /// the sender wrote there and need not name us (a list, a blind copy). It
+    /// says how much is known of where the mail belongs: see
     /// [`EmailAddress::tags`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sent_to: Option<EmailAddress>,
